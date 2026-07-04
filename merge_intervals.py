@@ -7,16 +7,20 @@ Each input line: chromosome  start  end
   - Overlapping intervals on the same chromosome are merged
   - One output file is written per chromosome in the output directory
 
-Input files must already be sorted by (chromosome, start). The merger
-streams all files line by line via a k-way merge (no full reload or resort).
+Input files must already be sorted by (chromosome, start). Gzip-compressed
+inputs are supported (e.g. ``*.bed.gz``, or gzip magic bytes for other names).
+The merger streams all files line by line via a k-way merge (no full reload or
+resort).
 """
 
 from __future__ import annotations
 
 import argparse
+import gzip
 import heapq
 import sys
 from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 
@@ -37,8 +41,25 @@ def parse_line(line: str) -> tuple[str, int, int] | None:
     return chrom, start, end
 
 
+def is_gzip_file(path: Path) -> bool:
+    if path.suffixes and path.suffixes[-1] == ".gz":
+        return True
+    with path.open("rb") as fh:
+        return fh.read(2) == b"\x1f\x8b"
+
+
+@contextmanager
+def open_text_file(path: Path):
+    if is_gzip_file(path):
+        with gzip.open(path, "rt") as fh:
+            yield fh
+    else:
+        with path.open() as fh:
+            yield fh
+
+
 def iter_intervals(path: Path) -> Iterator[tuple[str, int, int]]:
-    with path.open() as fh:
+    with open_text_file(path) as fh:
         for lineno, line in enumerate(fh, start=1):
             try:
                 parsed = parse_line(line)
@@ -141,7 +162,7 @@ def main() -> None:
         "inputs",
         nargs="+",
         type=Path,
-        help="Input interval files, each sorted by (chromosome, start)",
+        help="Input interval files (.bed, .bed.gz, etc.), each sorted by (chromosome, start)",
     )
     parser.add_argument(
         "-o",
