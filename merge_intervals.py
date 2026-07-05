@@ -4,7 +4,7 @@
 Each input line: chromosome  start  end
   - start inclusive, end exclusive (half-open)
   - Lines with a name starting with 'HLA' are skipped
-  - Overlapping intervals on the same chromosome are merged
+  - Overlapping or touching intervals on the same chromosome are merged
   - One output file is written per chromosome in the output directory
 
 Input files must already be sorted by (chromosome, start). Gzip-compressed
@@ -140,7 +140,7 @@ def stream_merge(paths: list[Path], out_dir: Path) -> tuple[int, int]:
             flush_pending()
             current_chrom = chrom
             pending_start, pending_end = start, end
-        elif pending_end is not None and start < pending_end:
+        elif pending_end is not None and start <= pending_end:
             pending_end = max(pending_end, end)
         else:
             writer.write(current_chrom, pending_start, pending_end)
@@ -155,7 +155,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description=(
             "Merge sorted interval files via streaming k-way merge "
-            "(skip HLA lines, union overlapping intervals)."
+            "(skip HLA lines, union overlapping and touching intervals)."
         )
     )
     parser.add_argument(
